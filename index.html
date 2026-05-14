@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WinPlayer 2.9</title>
+  <link href="https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #111; display: flex; justify-content: center;
+      align-items: center; min-height: 100vh; font-family: 'Share Tech Mono', monospace;
+    }
+    .wp-window {
+      width: 360px; background: #232323; border: 1px solid #555;
+      border-radius: 4px; box-shadow: 4px 4px 0 #000; user-select: none;
+    }
+
+    /* Titlebar */
+    .wp-titlebar {
+      background: linear-gradient(90deg, #3a7bd5, #1a4a9e);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 3px 6px; height: 18px;
+    }
+    .wp-titlebar-text { color: #fff; font-size: 11px; letter-spacing: 1px; }
+    .wp-titlebar-btns { display: flex; gap: 2px; }
+    .wp-titlebtn {
+      width: 12px; height: 12px; border: 1px solid #777; background: #555;
+      cursor: pointer; font-size: 8px; color: #ccc;
+      display: flex; align-items: center; justify-content: center; border-radius: 1px;
+    }
+    .wp-titlebtn:hover { background: #888; }
+
+    /* Display */
+    .wp-main { background: #000; padding: 6px 8px 4px; }
+    .wp-display { background: #0a1a0a; border: 1px inset #111; padding: 5px 7px 4px; }
+    .wp-top-row { display: flex; align-items: center; justify-content: space-between; }
+    .wp-time {
+      font-family: 'VT323', monospace; font-size: 40px; color: #4af044;
+      letter-spacing: 5px; text-shadow: 0 0 8px #4af04488; line-height: 1; min-width: 80px;
+    }
+    .wp-status-block { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+    .wp-kbps { font-size: 9px; color: #4af044; letter-spacing: 1px; }
+    .wp-badges { display: flex; gap: 3px; }
+    .wp-badge { font-size: 8px; color: #000; background: #4af044; padding: 1px 4px; border-radius: 1px; font-weight: bold; }
+    .wp-badge.blue { background: #3af0ff; }
+
+    /* Marquee */
+    .wp-marquee-wrap { overflow: hidden; white-space: nowrap; height: 14px; margin-top: 3px; }
+    .wp-marquee-inner {
+      display: inline-block; color: #4af044; font-size: 11px; letter-spacing: 1px;
+      animation: marquee 14s linear infinite;
+    }
+    @keyframes marquee { 0% { transform: translateX(330px); } 100% { transform: translateX(-100%); } }
+
+    /* Viz */
+    .wp-viz { display: flex; align-items: flex-end; gap: 2px; height: 30px; margin-top: 4px; }
+    .wp-bar { flex: 1; background: #4af044; min-height: 2px; border-radius: 1px 1px 0 0; }
+
+    /* Seek */
+    .wp-seek-wrap { padding: 4px 2px 2px; }
+    .wp-seek { width: 100%; height: 10px; appearance: none; background: #111; border: 1px solid #333; outline: none; cursor: pointer; }
+    .wp-seek::-webkit-slider-thumb { appearance: none; width: 14px; height: 10px; background: #4af044; }
+
+    /* Controls */
+    .wp-controls {
+      background: #1c1c1c; padding: 5px 6px;
+      display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #333;
+    }
+    .wp-btns { display: flex; gap: 3px; }
+    .wp-btn {
+      background: #333; border: 1px solid #555; border-bottom: 1px solid #222;
+      color: #ccc; width: 30px; height: 22px; font-size: 14px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 2px; transition: background 0.1s, color 0.1s;
+    }
+    .wp-btn:hover { background: #444; color: #fff; }
+    .wp-btn:active { background: #222; }
+    .wp-btn.active { color: #4af044; }
+    .wp-vol-wrap { display: flex; align-items: center; gap: 5px; }
+    .wp-vol-label { font-size: 9px; color: #666; letter-spacing: 1px; }
+    .wp-vol { width: 64px; height: 10px; appearance: none; background: #111; border: 1px solid #333; outline: none; cursor: pointer; }
+    .wp-vol::-webkit-slider-thumb { appearance: none; width: 10px; height: 10px; background: #999; }
+
+    /* Extra */
+    .wp-extra {
+      background: #1a1a1a; border-top: 1px solid #333;
+      padding: 3px 6px; display: flex; gap: 4px; align-items: center;
+    }
+    .wp-extra-btn {
+      background: transparent; border: 1px solid #333; color: #556;
+      font-size: 9px; font-family: 'Share Tech Mono', monospace;
+      letter-spacing: 1px; padding: 2px 6px; cursor: pointer; border-radius: 1px; transition: all 0.1s;
+    }
+    .wp-extra-btn:hover { border-color: #4af044; color: #4af044; }
+    .wp-extra-btn.on { border-color: #4af044; color: #4af044; background: #001800; }
+
+    /* Upload zone */
+    .wp-upload { display: none; background: #0d0d0d; border-top: 1px solid #333; padding: 8px; }
+    .wp-upload.open { display: block; }
+    .wp-dropzone {
+      border: 1px dashed #2a4a2a; padding: 14px 8px; text-align: center;
+      cursor: pointer; transition: border-color 0.15s, background 0.15s; position: relative;
+    }
+    .wp-dropzone.drag-over { border-color: #4af044; background: #001500; }
+    .wp-dropzone input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .wp-drop-icon { font-size: 20px; color: #2a5a2a; margin-bottom: 4px; }
+    .wp-drop-text { font-size: 10px; color: #446; letter-spacing: 1px; line-height: 1.6; }
+    .wp-drop-text span { color: #4af044; }
+
+    /* Progress */
+    .wp-progress-wrap { margin-top: 6px; display: none; }
+    .wp-progress-wrap.visible { display: block; }
+    .wp-progress-label { font-size: 9px; color: #4af044; letter-spacing: 1px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wp-progress-track { background: #111; border: 1px solid #222; height: 8px; }
+    .wp-progress-fill { height: 100%; background: #4af044; width: 0%; transition: width 0.3s; }
+
+    /* Queue */
+    .wp-queue { margin-top: 5px; max-height: 60px; overflow-y: auto; }
+    .wp-queue-item { font-size: 9px; color: #556; letter-spacing: 1px; padding: 1px 2px; display: flex; justify-content: space-between; }
+    .wp-queue-item.done { color: #2a8a2a; }
+    .wp-queue-item.err  { color: #f04444; }
+    .wp-queue-size { color: #334; margin-left: 6px; flex-shrink: 0; }
+
+    /* Playlist */
+    .wp-playlist { background: #0a0a0a; border-top: 1px solid #333; }
+    .wp-pl-bar {
+      background: #1a3a6e; padding: 2px 8px; font-size: 10px;
+      color: #aaccee; letter-spacing: 1px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .wp-pl-list { max-height: 130px; overflow-y: auto; }
+    .wp-pl-list::-webkit-scrollbar { width: 6px; }
+    .wp-pl-list::-webkit-scrollbar-track { background: #0a0a0a; }
+    .wp-pl-list::-webkit-scrollbar-thumb { background: #2a4a7e; }
+    .wp-pl-item {
+      padding: 3px 8px; font-size: 10px; color: #556688; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid #111; transition: background 0.1s, color 0.1s;
+    }
+    .wp-pl-item:hover { background: #1a2a3a; color: #9aaabb; }
+    .wp-pl-item.active { color: #4af044; background: #001500; }
+    .wp-pl-left { display: flex; align-items: center; flex: 1; overflow: hidden; }
+    .wp-pl-num { color: #334455; margin-right: 5px; flex-shrink: 0; }
+    .wp-pl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wp-pl-right { display: flex; gap: 8px; align-items: center; flex-shrink: 0; margin-left: 6px; }
+    .wp-pl-dur { color: #445566; }
+    .wp-pl-del { color: #f04444; opacity: 0.35; font-size: 9px; cursor: pointer; }
+    .wp-pl-del:hover { opacity: 1; }
+
+    .wp-loading { font-size: 10px; color: #4af044; text-align: center; padding: 10px; letter-spacing: 2px; animation: blink 1s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    .wp-statusbar { background: #0a0a0a; border-top: 1px solid #222; padding: 2px 8px; font-size: 9px; color: #445; letter-spacing: 1px; min-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wp-statusbar.ok  { color: #4af044; }
+    .wp-statusbar.err { color: #f04444; }
+  </style>
+</head>
+<body>
+
+<div class="wp-window">
+  <div class="wp-titlebar">
+    <span class="wp-titlebar-text">WINPLAYER 2.9 · SUPABASE</span>
+    <div class="wp-titlebar-btns">
+      <div class="wp-titlebtn">_</div><div class="wp-titlebtn">□</div><div class="wp-titlebtn">✕</div>
+    </div>
+  </div>
+
+  <div class="wp-main">
+    <div class="wp-display">
+      <div class="wp-top-row">
+        <div class="wp-time" id="wpTime">0:00</div>
+        <div class="wp-status-block">
+          <span class="wp-kbps" id="wpKbps">MP3 · STEREO</span>
+          <div class="wp-badges"><span class="wp-badge">STEREO</span><span class="wp-badge blue">MP3</span></div>
+        </div>
+      </div>
+      <div class="wp-marquee-wrap"><span class="wp-marquee-inner" id="wpMarquee">Conectando ao Supabase...</span></div>
+      <div class="wp-viz" id="wpViz"></div>
+    </div>
+    <div class="wp-seek-wrap"><input type="range" class="wp-seek" id="wpSeek" min="0" max="300" value="0" step="1"></div>
+  </div>
+
+  <div class="wp-controls">
+    <div class="wp-btns">
+      <button class="wp-btn" id="btnPrev">⏮</button>
+      <button class="wp-btn" id="btnPlay">▶</button>
+      <button class="wp-btn" id="btnPause">⏸</button>
+      <button class="wp-btn" id="btnStop">⏹</button>
+      <button class="wp-btn" id="btnNext">⏭</button>
+    </div>
+    <div class="wp-vol-wrap">
+      <span class="wp-vol-label">VOL</span>
+      <input type="range" class="wp-vol" id="wpVol" min="0" max="100" value="80" step="1">
+    </div>
+  </div>
+
+  <div class="wp-extra">
+    <button class="wp-extra-btn" id="btnShuffle">SHUFFLE</button>
+    <button class="wp-extra-btn" id="btnRepeat">REPEAT</button>
+    <button class="wp-extra-btn on" id="btnUploadToggle">⬆ UPLOAD</button>
+    <button class="wp-extra-btn" id="btnRefresh">↺ SYNC</button>
+  </div>
+
+  <div class="wp-upload open" id="wpUpload">
+    <div class="wp-dropzone" id="wpDropzone">
+      <input type="file" id="wpFileInput" accept=".mp3,audio/mpeg" multiple>
+      <div class="wp-drop-icon">🎵</div>
+      <div class="wp-drop-text">Arraste MPs aqui<br>ou <span>clique para selecionar</span></div>
+    </div>
+    <div class="wp-progress-wrap" id="wpProgressWrap">
+      <div class="wp-progress-label" id="wpProgressLabel">enviando...</div>
+      <div class="wp-progress-track"><div class="wp-progress-fill" id="wpProgressFill"></div></div>
+    </div>
+    <div class="wp-queue" id="wpQueue"></div>
+  </div>
+
+  <div class="wp-playlist">
+    <div class="wp-pl-bar">
+      <span>PLAYLIST</span><span id="wpPlCount">—</span>
+    </div>
+    <div class="wp-pl-list" id="wpPlList"><div class="wp-loading">CARREGANDO...</div></div>
+  </div>
+
+  <div class="wp-statusbar" id="wpStatusBar">conectando...</div>
+</div>
+
+<audio id="wpAudio" preload="auto"></audio>
+
+<script>
+  const SUPABASE_URL  = 'https://mvpwaekjhtnlngrbqywf.supabase.co';
+  const SUPABASE_ANON = 'sb_publishable_HLKn9hE6rC0EJCS1i5fDtg_9SXEstzL';
+  const BUCKET = 'music';
+
+  const { createClient } = supabase;
+  const db = createClient(SUPABASE_URL, SUPABASE_ANON);
+
+  let tracks = [], current = 0, shuffle = false, repeat = false;
+  const barTargets = Array(18).fill(2);
+
+  const timeEl       = document.getElementById('wpTime');
+  const kbpsEl       = document.getElementById('wpKbps');
+  const marqueeEl    = document.getElementById('wpMarquee');
+  const seekEl       = document.getElementById('wpSeek');
+  const vizEl        = document.getElementById('wpViz');
+  const plList       = document.getElementById('wpPlList');
+  const plCount      = document.getElementById('wpPlCount');
+  const playBtn      = document.getElementById('btnPlay');
+  const statusBar    = document.getElementById('wpStatusBar');
+  const dropzone     = document.getElementById('wpDropzone');
+  const fileInput    = document.getElementById('wpFileInput');
+  const progressWrap = document.getElementById('wpProgressWrap');
+  const progressFill = document.getElementById('wpProgressFill');
+  const progressLbl  = document.getElementById('wpProgressLabel');
+  const queueEl      = document.getElementById('wpQueue');
+  const audio        = document.getElementById('wpAudio');
+
+  // Viz bars
+  for (let i = 0; i < 18; i++) {
+    const b = document.createElement('div');
+    b.className = 'wp-bar'; b.style.height = '2px'; vizEl.appendChild(b);
+  }
+  const bars = [...vizEl.querySelectorAll('.wp-bar')];
+
+  function animViz() {
+    const playing = !audio.paused && !audio.ended;
+    bars.forEach((b, i) => {
+      if (playing && Math.random() < 0.45) barTargets[i] = 4 + Math.random() * 26;
+      else if (!playing) barTargets[i] = 2;
+      const cur  = parseFloat(b.style.height) || 2;
+      const next = cur + (barTargets[i] - cur) * 0.3;
+      b.style.height  = Math.max(2, next).toFixed(1) + 'px';
+      b.style.opacity = playing ? (0.5 + next / 28).toFixed(2) : '0.2';
+    });
+    requestAnimationFrame(animViz);
+  }
+
+  function fmt(s) {
+    if (!s || isNaN(s)) return '0:00';
+    return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  }
+
+  function setStatus(msg, type) {
+    statusBar.textContent = msg;
+    statusBar.className = 'wp-statusbar ' + (type || '');
+  }
+
+  function setMarquee(artist, title) {
+    const t = artist + ' — ' + title + '   ·   ' + artist + ' — ' + title + '   ·   ';
+    marqueeEl.textContent = t;
+    marqueeEl.style.animation = 'none'; marqueeEl.offsetHeight; marqueeEl.style.animation = '';
+  }
+
+  function slugify(name) {
+    return name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9._-]/g, '_').replace(/__+/g, '_');
+  }
+
+  function parseName(filename) {
+    const base = filename.replace(/\.mp3$/i, '').trim();
+    const sep  = base.indexOf(' - ');
+    if (sep > 0) return { artist: base.slice(0, sep).trim(), title: base.slice(sep + 3).trim() };
+    return { artist: 'Desconhecido', title: base };
+  }
+
+  // ── Load tracks ──
+  async function loadTracks() {
+    setStatus('sincronizando com supabase...');
+    plList.innerHTML = '<div class="wp-loading">CARREGANDO...</div>';
+
+    const { data, error } = await db.from('tracks').select('*').order('created_at', { ascending: true });
+
+    if (error) {
+      setStatus('erro: ' + error.message, 'err');
+      plList.innerHTML = '<div class="wp-loading" style="color:#f04;animation:none">ERRO — verifique o SQL do setup</div>';
+      return;
+    }
+
+    tracks = data || [];
+    setStatus(tracks.length + ' faixas carregadas · supabase', 'ok');
+    renderPlaylist();
+    if (tracks.length > 0 && !audio.src) loadTrack(0);
+  }
+
+  // ── Render playlist ──
+  function renderPlaylist() {
+    plList.innerHTML = '';
+    plCount.textContent = tracks.length + ' faixas';
+
+    if (!tracks.length) {
+      plList.innerHTML = '<div class="wp-loading" style="color:#334;animation:none">SUBA SUA PRIMEIRA MÚSICA ↑</div>';
+      return;
+    }
+
+    tracks.forEach((t, i) => {
+      const el = document.createElement('div');
+      el.className = 'wp-pl-item' + (i === current ? ' active' : '');
+      el.innerHTML = `
+        <div class="wp-pl-left">
+          <span class="wp-pl-num">${i + 1}.</span>
+          <span class="wp-pl-name">${t.artist} - ${t.title}</span>
+        </div>
+        <div class="wp-pl-right">
+          <span class="wp-pl-dur">${fmt(t.duration)}</span>
+          <span class="wp-pl-del">✕</span>
+        </div>`;
+
+      el.querySelector('.wp-pl-left').onclick = () => { loadTrack(i); audio.play(); };
+      el.querySelector('.wp-pl-del').onclick  = (e) => { e.stopPropagation(); deleteTrack(t.id, t.storage_path, i); };
+      plList.appendChild(el);
+    });
+  }
+
+  // ── Load track into audio element ──
+  function loadTrack(idx) {
+    current = idx;
+    const t = tracks[idx];
+    setMarquee(t.artist, t.title);
+    kbpsEl.textContent = t.kbps || 'MP3 · STEREO';
+    seekEl.value = 0; timeEl.textContent = '0:00';
+
+    const { data } = db.storage.from(BUCKET).getPublicUrl(t.storage_path);
+    audio.src = data.publicUrl;
+    audio.load();
+    renderPlaylist();
+    setStatus('▶  ' + t.artist + ' — ' + t.title, 'ok');
+  }
+
+  function updatePlayBtn() {
+    const playing = !audio.paused && !audio.ended;
+    playBtn.classList.toggle('active', playing);
+    playBtn.textContent = playing ? '⏸' : '▶';
+  }
+
+  // ── Audio events ──
+  audio.addEventListener('timeupdate', () => {
+    if (!audio.duration || isNaN(audio.duration)) return;
+    timeEl.textContent = fmt(audio.currentTime);
+    seekEl.max   = Math.floor(audio.duration);
+    seekEl.value = Math.floor(audio.currentTime);
+  });
+  audio.addEventListener('ended', () => {
+    if (repeat) { audio.currentTime = 0; audio.play(); return; }
+    nextTrack();
+  });
+  audio.addEventListener('play',  updatePlayBtn);
+  audio.addEventListener('pause', updatePlayBtn);
+
+  seekEl.oninput = () => { audio.currentTime = parseInt(seekEl.value); };
+  document.getElementById('wpVol').oninput = function () { audio.volume = this.value / 100; };
+
+  // ── Controls ──
+  playBtn.onclick = () => { audio.paused ? audio.play() : audio.pause(); };
+  document.getElementById('btnPause').onclick = () => audio.pause();
+  document.getElementById('btnStop').onclick  = () => { audio.pause(); audio.currentTime = 0; timeEl.textContent = '0:00'; seekEl.value = 0; };
+  document.getElementById('btnNext').onclick  = nextTrack;
+  document.getElementById('btnPrev').onclick  = prevTrack;
+  document.getElementById('btnRefresh').onclick = loadTracks;
+
+  document.getElementById('btnShuffle').onclick = function () { shuffle = !shuffle; this.classList.toggle('on', shuffle); };
+  document.getElementById('btnRepeat').onclick  = function () { repeat  = !repeat;  this.classList.toggle('on', repeat); };
+
+  document.getElementById('btnUploadToggle').onclick = function () {
+    const panel = document.getElementById('wpUpload');
+    panel.classList.toggle('open');
+    this.classList.toggle('on', panel.classList.contains('open'));
+  };
+
+  function nextTrack() {
+    if (!tracks.length) return;
+    const idx = shuffle ? Math.floor(Math.random() * tracks.length) : (current + 1) % tracks.length;
+    loadTrack(idx); audio.play();
+  }
+  function prevTrack() {
+    if (!tracks.length) return;
+    if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+    const idx = shuffle ? Math.floor(Math.random() * tracks.length) : (current - 1 + tracks.length) % tracks.length;
+    loadTrack(idx); audio.play();
+  }
+
+  // ── Delete ──
+  async function deleteTrack(id, storagePath, idx) {
+    setStatus('removendo...', '');
+    const [s, d] = await Promise.all([
+      db.storage.from(BUCKET).remove([storagePath]),
+      db.from('tracks').delete().eq('id', id)
+    ]);
+    if (s.error || d.error) { setStatus('erro ao remover', 'err'); return; }
+    tracks.splice(idx, 1);
+    if (current >= tracks.length) current = Math.max(0, tracks.length - 1);
+    setStatus('faixa removida', 'ok');
+    renderPlaylist();
+    if (tracks.length) loadTrack(current);
+    else { audio.src = ''; marqueeEl.textContent = 'suba sua primeira música...'; timeEl.textContent = '0:00'; }
+  }
+
+  // ── Upload ──
+  async function uploadFiles(files) {
+    const mp3s = [...files].filter(f => f.type === 'audio/mpeg' || f.name.toLowerCase().endsWith('.mp3'));
+    if (!mp3s.length) { setStatus('nenhum arquivo MP3 encontrado', 'err'); return; }
+
+    progressWrap.classList.add('visible');
+    queueEl.innerHTML = '';
+
+    for (let i = 0; i < mp3s.length; i++) {
+      const file = mp3s[i];
+      const { artist, title } = parseName(file.name);
+      const path = Date.now() + '_' + slugify(file.name);
+
+      progressLbl.textContent = `[${i + 1}/${mp3s.length}] ${artist} - ${title}`;
+      progressFill.style.width = '10%';
+
+      // Item na fila
+      const itemEl = document.createElement('div');
+      itemEl.className = 'wp-queue-item';
+      itemEl.innerHTML = `<span>⬆ ${artist} - ${title}</span><span class="wp-queue-size">${(file.size/1024/1024).toFixed(1)}MB</span>`;
+      queueEl.appendChild(itemEl);
+      queueEl.scrollTop = queueEl.scrollHeight;
+
+      // Upload para o Storage
+      const { error: upErr } = await db.storage.from(BUCKET).upload(path, file, { contentType: 'audio/mpeg', upsert: false });
+
+      if (upErr) {
+        itemEl.classList.add('err');
+        itemEl.querySelector('span').textContent = '✕ ' + upErr.message;
+        setStatus('erro: ' + upErr.message, 'err');
+        continue;
+      }
+
+      progressFill.style.width = '65%';
+
+      // Ler duração real do arquivo
+      const duration = await getAudioDuration(file);
+      progressFill.style.width = '85%';
+
+      // Salvar na tabela tracks
+      const { data: saved, error: dbErr } = await db.from('tracks')
+        .insert([{ title, artist, duration: Math.round(duration), kbps: 'MP3 · STEREO', storage_path: path }])
+        .select().single();
+
+      if (dbErr) {
+        itemEl.classList.add('err');
+        itemEl.querySelector('span').textContent = '✕ DB: ' + dbErr.message;
+        setStatus('erro ao salvar no banco', 'err');
+        continue;
+      }
+
+      progressFill.style.width = '100%';
+      itemEl.classList.add('done');
+      itemEl.querySelector('span').textContent = '✓ ' + artist + ' - ' + title;
+
+      tracks.push(saved);
+      renderPlaylist();
+      setStatus('✓ enviado: ' + artist + ' - ' + title, 'ok');
+
+      if (tracks.length === 1) loadTrack(0);
+    }
+
+    progressLbl.textContent = 'concluído — ' + mp3s.length + ' arquivo(s)';
+    fileInput.value = '';
+  }
+
+  function getAudioDuration(file) {
+    return new Promise(resolve => {
+      const url = URL.createObjectURL(file);
+      const a   = new Audio();
+      a.onloadedmetadata = () => { URL.revokeObjectURL(url); resolve(a.duration || 0); };
+      a.onerror          = () => { URL.revokeObjectURL(url); resolve(0); };
+      a.src = url;
+    });
+  }
+
+  // ── Drag & drop ──
+  dropzone.addEventListener('dragover',  e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+  dropzone.addEventListener('dragleave', ()  => dropzone.classList.remove('drag-over'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault(); dropzone.classList.remove('drag-over');
+    uploadFiles(e.dataTransfer.files);
+  });
+  fileInput.addEventListener('change', () => uploadFiles(fileInput.files));
+
+  // ── Boot ──
+  animViz();
+  loadTracks();
+</script>
+</body>
+</html>
